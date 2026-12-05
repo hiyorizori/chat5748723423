@@ -1,0 +1,455 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="referrer" content="no-referrer">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>채팅 검토</title>
+  <style>
+    :root {
+      color-scheme: light;
+      --ink: #20293b;
+      --muted: #718096;
+      --line: #e5eaf1;
+      --surface: #ffffff;
+      --wash: #f4f7fb;
+      --accent: #5967d8;
+      --accent-dark: #424fb8;
+      font-family: "Pretendard", "Noto Sans KR", "Malgun Gothic", sans-serif;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      background: var(--wash);
+      color: var(--ink);
+    }
+    .page { width: min(1180px, calc(100% - 36px)); margin: 14px auto 64px; }
+    .panel {
+      margin-top: 18px;
+      padding: 20px 22px;
+      border: 1px solid var(--line);
+      border-radius: 16px;
+      background: var(--surface);
+      box-shadow: 0 8px 26px #29385b08;
+    }
+    .share-panel { position: sticky; top: 0; z-index: 5; }
+    .share-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 18px; align-items: end; margin: 0; padding: 0; border: 0; min-width: 0; }
+    .share-grid:disabled, .search:disabled { opacity: .55; }
+    .field-label { display: block; margin-bottom: 8px; font-size: 13px; font-weight: 700; }
+    .hash-entry, .hash-output { width: 100%; min-height: 42px; padding: 10px 12px; border: 1px solid #dce2ec; border-radius: 9px; outline: none; background: #fbfcfe; color: var(--ink); font: 13px/1.5 ui-monospace, Consolas, monospace; }
+    .hash-entry:focus { border-color: #929af0; box-shadow: 0 0 0 3px #5967d81a; }
+    .hash-output { display: block; min-height: 42px; margin-top: 12px; resize: none; }
+    .button-row { display: flex; flex-wrap: wrap; gap: 8px; }
+    .settings-actions { margin-top: 8px; }
+    button { min-height: 42px; padding: 0 16px; border: 0; border-radius: 9px; background: var(--accent); color: #fff; font: inherit; font-size: 13px; font-weight: 750; cursor: pointer; transition: background .15s, transform .15s; }
+    button:hover { background: var(--accent-dark); }
+    button:active { transform: translateY(1px); }
+    button.secondary { border: 1px solid #dfe4ec; background: #fff; color: #39445a; }
+    button.secondary:hover { background: #f4f6fb; }
+    .toast {
+      position: fixed;
+      left: 50%;
+      bottom: 22px;
+      z-index: 20;
+      max-width: calc(100vw - 32px);
+      padding: 11px 16px;
+      border: 1px solid #ffffff24;
+      border-radius: 10px;
+      background: #20293b;
+      color: #fff;
+      box-shadow: 0 10px 30px #18233b38;
+      font-size: 13px;
+      line-height: 1.5;
+      opacity: 0;
+      pointer-events: none;
+      transform: translate(-50%, 8px);
+      transition: opacity .18s, transform .18s;
+    }
+    .toast.is-visible { opacity: 1; transform: translate(-50%, 0); }
+    .list-head { display: flex; justify-content: space-between; align-items: end; gap: 16px; margin-bottom: 14px; }
+    h2 { margin: 0; font-size: 18px; letter-spacing: -.02em; }
+    .search { width: min(320px, 48vw); min-height: 39px; padding: 8px 11px; border: 1px solid #dce2ec; border-radius: 9px; outline: none; background: #fff; color: var(--ink); font: inherit; font-size: 13px; }
+    .table-wrap { overflow: auto; border: 1px solid var(--line); border-radius: 12px; }
+    table { width: 100%; border-collapse: collapse; background: #fff; }
+    thead { background: #f7f8fc; }
+    th { padding: 12px 14px; border-bottom: 1px solid var(--line); color: #69748a; text-align: left; font-size: 12px; font-weight: 750; white-space: nowrap; }
+    td { padding: 13px 14px; border-bottom: 1px solid #edf0f5; vertical-align: middle; font-size: 13px; }
+    tbody tr:last-child td { border-bottom: 0; }
+    .time { color: #657187; white-space: nowrap; font-variant-numeric: tabular-nums; }
+    .nickname { color: #354157; font-weight: 700; white-space: nowrap; }
+    .message { min-width: 250px; white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.55; }
+    .message mark { padding: .05em .22em; border-radius: 4px; background: #ffed9d; color: inherit; box-decoration-break: clone; }
+    [data-review="1"] { --review-ink: #80500c; --review-fill: #ffe5a8; --review-row: #fff8e8; }
+    [data-review="2"] { --review-ink: #a12c48; --review-fill: #ffd5df; --review-row: #fff1f4; }
+    [data-review="3"] { --review-ink: #4d596e; --review-fill: #e5eaf1; --review-row: #f4f6fa; }
+    tbody tr td { background: var(--review-row, #fff); }
+    tbody tr:hover td { background: var(--review-row, #f6f8fc); }
+    .review-cell, .shared-cell { width: 1%; text-align: right; white-space: nowrap; }
+    table:not(.has-shared-selection) .shared-cell { display: none; }
+    .review-options { display: inline-flex; border: 1px solid #dfe4ec; border-radius: 7px; background: #fff; vertical-align: middle; }
+    .review-options button { min-height: 32px; padding: 0 9px; border-radius: 0; background: transparent; color: var(--review-ink); font-size: 12px; }
+    .review-options button:first-child { border-radius: 6px 0 0 6px; }
+    .review-options button:last-child { border-radius: 0 6px 6px 0; }
+    .review-options button + button { border-inline-start: 1px solid #dfe4ec; }
+    .review-options button:hover { background: var(--review-row); }
+    .review-options button[aria-pressed="true"], .review-badge { background: var(--review-fill); }
+    .review-badge { display: inline-block; padding: 5px 8px; border-radius: 6px; color: var(--review-ink); font-size: 12px; font-weight: 750; vertical-align: middle; }
+    .review-cell .review-badge { margin-inline-end: 6px; }
+    .empty { padding: 32px; color: var(--muted); text-align: center; }
+    @media (max-width: 740px) {
+      .page { width: min(100% - 20px, 1180px); margin-top: 14px; }
+      .panel { padding: 16px 14px; }
+      .share-grid { grid-template-columns: 1fr; }
+      .list-head { align-items: stretch; flex-direction: column; }
+      .search { width: 100%; }
+      th, td { padding: 11px 10px; }
+    }
+  </style>
+</head>
+<body>
+  <main class="page">
+    <section class="panel share-panel" aria-labelledby="share-title">
+      <fieldset class="share-grid" id="review-tools" disabled>
+        <div>
+          <label class="field-label" id="share-title">내 설정</label>
+          <input class="hash-output" id="hash-output" type="text" readonly aria-label="복사할 공유 해시">
+          <div class="button-row settings-actions">
+            <button id="copy-hash" type="button">해시 복사</button>
+            <button class="secondary" id="clear-checks" type="button">선택 해제</button>
+          </div>
+        </div>
+        <div>
+          <label class="field-label" for="hash-input">붙여넣기</label>
+          <div class="button-row">
+            <input class="hash-entry" id="hash-input" type="text" autocomplete="off" spellcheck="false">
+            <button class="secondary" id="apply-hash" type="button">적용</button>
+          </div>
+        </div>
+      </fieldset>
+    </section>
+
+    <section class="panel" aria-labelledby="list-title">
+      <div class="list-head">
+        <h2 id="list-title">조건에 맞는 채팅</h2>
+        <input class="search" id="search" type="search" placeholder="채팅 내용 검색" aria-label="채팅 내용 검색" disabled>
+      </div>
+      <div class="table-wrap">
+        <table id="review-table">
+          <thead>
+            <tr><th>채팅 시간</th><th>유저</th><th>채팅 내역</th><th class="review-cell" scope="col" aria-label="내 판단"></th><th class="shared-cell" scope="col">공유 값</th></tr>
+          </thead>
+          <tbody id="chat-rows"></tbody>
+        </table>
+      </div>
+    </section>
+  </main>
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+  <script>
+    const rowsElement = document.getElementById('chat-rows');
+    const table = document.getElementById('review-table');
+    const reviewTools = document.getElementById('review-tools');
+    const search = document.getElementById('search');
+    const toastElement = document.getElementById('toast');
+    const hashInput = document.getElementById('hash-input');
+    const hashOutput = document.getElementById('hash-output');
+    const legacyReview = 3;
+    const reviewLabels = ['', '애매함', '과도함', '기존 임차'];
+    const keyRoute = /^(.*\/chat5748723423)\/([A-Za-z0-9_-]{43})\/?$/.exec(location.pathname);
+    let lockedMessage = '복호화 키가 포함된 주소로 열어 주세요.';
+    let review = null;
+    let selected = new Map();
+    let sharedSelection = null;
+    let toastTimer;
+
+    function selectionKey() {
+      return 'hiyori-chat-review:' + review.fingerprint;
+    }
+
+    function restoreSelection() {
+      try {
+        const saved = localStorage.getItem(selectionKey());
+        return saved ? readShareHash(saved) : new Map();
+      } catch {
+        return new Map();
+      }
+    }
+
+    function saveSelection() {
+      try {
+        localStorage.setItem(selectionKey(), makeShareHash(selected));
+      } catch {
+        showToast('브라우저에서 내 선택을 저장할 수 없습니다.');
+      }
+    }
+
+    function showToast(message) {
+      toastElement.textContent = message;
+      toastElement.classList.add('is-visible');
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => toastElement.classList.remove('is-visible'), 2600);
+    }
+
+    function formatTime(iso) {
+      const date = new Date(iso);
+      return new Intl.DateTimeFormat('ko-KR', { timeZone: 'Asia/Seoul', hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false }).format(date);
+    }
+
+    function reviewBadge(value) {
+      const badge = document.createElement('span');
+      badge.className = 'review-badge';
+      badge.dataset.review = value;
+      badge.textContent = reviewLabels[value];
+      return badge;
+    }
+
+    function reviewControls(tr, chat, sharedReview) {
+      const cell = document.createElement('td');
+      cell.className = 'review-cell';
+      const options = document.createElement('div');
+      options.className = 'review-options';
+      options.setAttribute('role', 'group');
+      options.setAttribute('aria-label', chat.nickname_masked + ' 채팅 검토');
+      const legacy = selected.get(chat.key) === legacyReview ? reviewBadge(legacyReview) : null;
+      if (legacy) cell.append(legacy);
+      cell.append(options);
+
+      const buttons = [1, 2].map(value => {
+        const button = document.createElement('button');
+        button.type = 'button';
+        button.dataset.review = value;
+        button.textContent = reviewLabels[value];
+        button.addEventListener('click', () => {
+          if (selected.get(chat.key) === value) selected.delete(chat.key);
+          else selected.set(chat.key, value);
+          legacy?.remove();
+          update();
+          hashOutput.value = '';
+          saveSelection();
+        });
+        options.append(button);
+        return button;
+      });
+      function update() {
+        const value = selected.get(chat.key);
+        tr.dataset.review = value ?? sharedReview ?? 0;
+        for (const button of buttons) {
+          button.setAttribute('aria-pressed', String(Number(button.dataset.review) === value));
+        }
+      }
+      update();
+      return cell;
+    }
+
+    function renderRows(filter = '') {
+      const query = filter.trim().toLocaleLowerCase('ko-KR');
+      const fragment = document.createDocumentFragment();
+      const visible = review?.chats.filter(chat => !query || (chat.message + ' ' + chat.nickname_masked).toLocaleLowerCase('ko-KR').includes(query)) ?? [];
+      for (const chat of visible) {
+        const tr = document.createElement('tr');
+        const time = document.createElement('td');
+        time.className = 'time';
+        time.textContent = formatTime(chat.chat_at);
+        time.title = chat.chat_at;
+
+        const nickname = document.createElement('td');
+        nickname.className = 'nickname';
+        nickname.textContent = chat.nickname_masked;
+
+        const messageCell = document.createElement('td');
+        const message = document.createElement('div');
+        message.className = 'message';
+        appendParentheticalHighlights(message, chat.message);
+        messageCell.append(message);
+
+        const sharedCell = document.createElement('td');
+        sharedCell.className = 'shared-cell';
+        const sharedReview = sharedSelection?.get(chat.key);
+        if (sharedReview) sharedCell.append(reviewBadge(sharedReview));
+
+        tr.append(time, nickname, messageCell, reviewControls(tr, chat, sharedReview), sharedCell);
+        fragment.append(tr);
+      }
+      if (visible.length === 0) {
+        const tr = document.createElement('tr');
+        const td = document.createElement('td');
+        td.className = 'empty';
+        td.colSpan = sharedSelection ? 5 : 4;
+        td.textContent = review ? '검색 결과가 없습니다.' : lockedMessage;
+        td.setAttribute('role', 'status');
+        tr.append(td);
+        fragment.append(tr);
+      }
+      rowsElement.replaceChildren(fragment);
+    }
+
+    function appendParentheticalHighlights(element, text) {
+      const pattern = /(\(|（)([^()（）]*)(\)|）)/gu;
+      let lastIndex = 0;
+      for (const match of text.matchAll(pattern)) {
+        const index = match.index ?? 0;
+        element.append(document.createTextNode(text.slice(lastIndex, index)));
+        element.append(document.createTextNode(match[1]));
+        const highlight = document.createElement('mark');
+        highlight.textContent = match[2];
+        element.append(highlight, document.createTextNode(match[3]));
+        lastIndex = index + match[0].length;
+      }
+      element.append(document.createTextNode(text.slice(lastIndex)));
+    }
+
+    function toBase64UrlBytes(bytes) {
+      let binary = '';
+      for (const byte of bytes) binary += String.fromCharCode(byte);
+      return btoa(binary).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/g, '');
+    }
+
+    function fromBase64UrlBytes(value) {
+      const base64 = value.replace(/-/g, '+').replace(/_/g, '/') + '='.repeat((4 - value.length % 4) % 4);
+      const binary = atob(base64);
+      return Uint8Array.from(binary, character => character.charCodeAt(0));
+    }
+
+    function listFingerprintToken() {
+      const bytes = review.fingerprint.match(/.{2}/g).map(byte => parseInt(byte, 16));
+      return toBase64UrlBytes(Uint8Array.from(bytes));
+    }
+
+    function makeShareHash(selection) {
+      const bitmap = new Uint8Array(Math.ceil(review.chats.length / 4));
+      review.chats.forEach((chat, index) => {
+        bitmap[index >> 2] |= (selection.get(chat.key) ?? 0) << ((index & 3) * 2);
+      });
+      return '#r2.' + listFingerprintToken() + '.' + toBase64UrlBytes(bitmap);
+    }
+
+    function readShareHash(value) {
+      let text = String(value || '').trim();
+      const hashIndex = text.indexOf('#');
+      if (hashIndex >= 0) text = text.slice(hashIndex);
+      text = text.replace(/^#/, '');
+      const match = /^r([12])\.([A-Za-z0-9_-]+)\.([A-Za-z0-9_-]+)$/.exec(text);
+      if (!match) throw new Error('해시 형식이 올바르지 않습니다.');
+      if (match[2] !== listFingerprintToken()) throw new Error('이 검토 목록과 맞지 않는 해시입니다.');
+      const bits = Number(match[1]);
+      const totalBits = review.chats.length * bits;
+      const bitmap = fromBase64UrlBytes(match[3]);
+      if (bitmap.length !== Math.ceil(totalBits / 8)) throw new Error('선택 상태 데이터의 길이가 맞지 않습니다.');
+      const remainingBits = totalBits % 8;
+      if (remainingBits && (bitmap[bitmap.length - 1] >> remainingBits) !== 0) throw new Error('선택 상태 데이터가 올바르지 않습니다.');
+      const selection = new Map();
+      review.chats.forEach((chat, index) => {
+        const offset = index * bits;
+        const value = (bitmap[offset >> 3] >> (offset & 7)) & ((1 << bits) - 1);
+        if (value) selection.set(chat.key, bits === 1 ? legacyReview : value);
+      });
+      return selection;
+    }
+
+    function applyShareHash(value) {
+      sharedSelection = readShareHash(value);
+      hashInput.value = makeShareHash(sharedSelection);
+      table.classList.add('has-shared-selection');
+      renderRows(search.value);
+      showToast(sharedSelection.size + '개 채팅의 공유 값을 표시했습니다.');
+    }
+
+    async function copyShareHash() {
+      const hash = makeShareHash(selected);
+      hashOutput.value = hash;
+      try {
+        await navigator.clipboard.writeText(hash);
+        showToast('공유 해시를 복사했습니다.');
+      } catch {
+        hashOutput.focus();
+        hashOutput.select();
+        const copied = document.execCommand('copy');
+        showToast(copied ? '공유 해시를 복사했습니다.' : '왼쪽 해시 입력란에서 복사할 수 있습니다.');
+      }
+    }
+
+    document.getElementById('copy-hash').addEventListener('click', copyShareHash);
+    document.getElementById('apply-hash').addEventListener('click', () => {
+      try { applyShareHash(hashInput.value); }
+      catch (error) { showToast(error.message); }
+    });
+    document.getElementById('clear-checks').addEventListener('click', () => {
+      selected.clear();
+      renderRows(search.value);
+      hashOutput.value = '';
+      showToast('내 선택을 모두 해제했습니다.');
+      saveSelection();
+    });
+    hashInput.addEventListener('paste', event => {
+      if (!event.clipboardData) return;
+      event.preventDefault();
+      hashInput.value = event.clipboardData.getData('text/plain').trim();
+      try { applyShareHash(hashInput.value); }
+      catch (error) { showToast(error.message); }
+    });
+    hashInput.addEventListener('keydown', event => {
+      if (event.key === 'Enter') document.getElementById('apply-hash').click();
+    });
+    search.addEventListener('input', event => renderRows(event.target.value));
+    function applyLocationShare() {
+      if (!review || !/^#r[12]\./.test(location.hash)) return;
+      hashInput.value = location.hash;
+      try { applyShareHash(location.hash); }
+      catch (error) { showToast(error.message); }
+    }
+    window.addEventListener('hashchange', applyLocationShare);
+
+    async function decryptReview(base, encodedKey) {
+      if (!globalThis.crypto?.subtle) throw new Error('HTTPS 주소로 열어 주세요.');
+      const response = await fetch(base + '/messages.json', { redirect: 'error' });
+      if (!response.ok) throw new Error('암호화된 채팅 파일을 불러올 수 없습니다.');
+      const envelope = await response.json();
+      if (envelope?.version !== 1 || envelope.cipher !== 'AES-256-GCM'
+          || typeof envelope.iv !== 'string' || typeof envelope.data !== 'string') {
+        throw new Error('암호화된 채팅 파일 형식이 올바르지 않습니다.');
+      }
+
+      const iv = fromBase64UrlBytes(envelope.iv);
+      const ciphertext = fromBase64UrlBytes(envelope.data);
+      let plaintext;
+      try {
+        const keyBytes = fromBase64UrlBytes(encodedKey);
+        if (toBase64UrlBytes(keyBytes) !== encodedKey) throw new Error();
+        const key = await crypto.subtle.importKey('raw', keyBytes, 'AES-GCM', false, ['decrypt']);
+        plaintext = await crypto.subtle.decrypt({ name: 'AES-GCM', iv }, key, ciphertext);
+      } catch {
+        throw new Error('복호화 키가 올바르지 않거나 채팅 파일이 손상되었습니다.');
+      }
+
+      const source = JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(plaintext));
+      const segmenter = new Intl.Segmenter('ko', { granularity: 'grapheme' });
+      const chats = source.chats.map(({ key, nickname, message, chat_at }) => {
+        const first = segmenter.segment(nickname ?? '')[Symbol.iterator]().next().value?.segment ?? '익';
+        return { key, nickname_masked: first + '•••', message, chat_at };
+      });
+      const orderedKeys = new TextEncoder().encode(chats.map(chat => chat.key).join('\n'));
+      const digest = new Uint8Array(await crypto.subtle.digest('SHA-256', orderedKeys));
+      const fingerprint = Array.from(digest.subarray(0, 8), byte => byte.toString(16).padStart(2, '0')).join('');
+      return { chats, fingerprint };
+    }
+
+    async function openReview() {
+      if (keyRoute) lockedMessage = '채팅을 불러오는 중입니다.';
+      renderRows();
+      if (!keyRoute) return;
+      try {
+        review = await decryptReview(keyRoute[1], keyRoute[2]);
+        selected = restoreSelection();
+        reviewTools.disabled = false;
+        search.disabled = false;
+        renderRows();
+        applyLocationShare();
+      } catch (error) {
+        lockedMessage = error instanceof SyntaxError ? '채팅 파일 형식이 올바르지 않습니다.' : error.message;
+        renderRows();
+      }
+    }
+    void openReview();
+  </script>
+</body>
+</html>
